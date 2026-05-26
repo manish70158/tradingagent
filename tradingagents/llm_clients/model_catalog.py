@@ -101,6 +101,20 @@ MODEL_OPTIONS: ProviderModeOptions = {
             ("Claude Sonnet 4.6 - Best speed and intelligence balance", "claude-sonnet-4-6"),
         ],
     },
+    "bedrock": {
+        "quick": [
+            ("Claude Sonnet 4.5 - Bedrock", "us.anthropic.claude-sonnet-4-5-20250929-v1:0"),
+            ("Claude Haiku 4.5 - Bedrock", "us.anthropic.claude-haiku-4-5-20250929-v1:0"),
+            ("Llama 3.3 70B Instruct - Bedrock", "us.meta.llama3-3-70b-instruct-v1:0"),
+            ("Custom model ID", "custom"),
+        ],
+        "deep": [
+            ("Claude Opus 4.6 - Bedrock", "us.anthropic.claude-opus-4-6-20250929-v1:0"),
+            ("Claude Sonnet 4.5 - Bedrock", "us.anthropic.claude-sonnet-4-5-20250929-v1:0"),
+            ("Llama 3.3 70B Instruct - Bedrock", "us.meta.llama3-3-70b-instruct-v1:0"),
+            ("Custom model ID", "custom"),
+        ],
+    },
     "google": {
         "quick": [
             ("Gemini 3 Flash - Next-gen fast (preview)", "gemini-3-flash-preview"),

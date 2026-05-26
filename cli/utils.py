@@ -277,6 +277,7 @@ def select_llm_provider() -> tuple[str, str | None]:
         ("MiniMax", "minimax", "https://api.minimax.io/v1"),
         ("OpenRouter", "openrouter", "https://openrouter.ai/api/v1"),
         ("Azure OpenAI", "azure", None),
+        ("AWS Bedrock", "bedrock", None),
         ("Ollama", "ollama", ollama_url),
     ]
 
@@ -515,6 +516,153 @@ def ensure_api_key(provider: str) -> Optional[str]:
     os.environ[env_var] = key
     console.print(f"[green]Saved {env_var} to {env_path}[/green]")
     return key
+
+
+def _load_claude_settings() -> dict:
+    """Load environment variables from ~/.claude/settings.json.
+
+    Returns the env dict from settings.json, or empty dict if not found.
+    """
+    import json
+    from pathlib import Path
+
+    settings_path = Path.home() / ".claude" / "settings.json"
+    if not settings_path.exists():
+        return {}
+
+    try:
+        with open(settings_path, "r") as f:
+            settings = json.load(f)
+            return settings.get("env", {})
+    except (json.JSONDecodeError, OSError):
+        return {}
+
+
+def ensure_bedrock_credentials() -> bool:
+    """Ensure all required AWS Bedrock credentials are available.
+
+    Checks for credentials in this order:
+    1. AWS_BEARER_TOKEN_BEDROCK (from env or ~/.claude/settings.json)
+    2. AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY (from env)
+    3. Prompt user for credentials
+
+    Returns True if credentials are available, False otherwise.
+    """
+    # Check for bearer token first (from env or Claude settings)
+    bearer_token = os.environ.get("AWS_BEARER_TOKEN_BEDROCK")
+    if not bearer_token:
+        claude_env = _load_claude_settings()
+        bearer_token = claude_env.get("AWS_BEARER_TOKEN_BEDROCK")
+
+    if bearer_token:
+        # Bearer token found - set it in environment
+        os.environ["AWS_BEARER_TOKEN_BEDROCK"] = bearer_token
+        console.print("\n[green]✓ Using AWS_BEARER_TOKEN_BEDROCK from Claude settings[/green]")
+
+        # Get region from Claude settings if available
+        claude_env = _load_claude_settings()
+        if not os.environ.get("AWS_REGION"):
+            region = claude_env.get("AWS_REGION") or "us-east-1"
+            os.environ["AWS_REGION"] = region
+            console.print(f"[green]✓ Using AWS_REGION: {region}[/green]")
+
+        return True
+
+    # Check for access key/secret key
+    if os.environ.get("AWS_ACCESS_KEY_ID") and os.environ.get("AWS_SECRET_ACCESS_KEY"):
+        console.print("\n[green]✓ Using AWS access key credentials from environment[/green]")
+        return True
+
+    # No credentials found - prompt user
+    console.print("\n[yellow]No AWS Bedrock credentials found.[/yellow]")
+    console.print("You can use either:")
+    console.print("  1. Bearer token (AWS_BEARER_TOKEN_BEDROCK)")
+    console.print("  2. Access key + Secret key")
+
+    env_path = find_dotenv(usecwd=True) or str(Path.cwd() / ".env")
+    Path(env_path).touch(exist_ok=True)
+
+    # Ask which method to use
+    auth_method = questionary.select(
+        "Select authentication method:",
+        choices=[
+            questionary.Choice("Bearer Token (recommended for Claude Code)", "bearer"),
+            questionary.Choice("Access Key + Secret Key", "access_key"),
+        ],
+        style=questionary.Style([
+            ("selected", "fg:cyan noinherit"),
+            ("highlighted", "fg:cyan noinherit"),
+            ("pointer", "fg:cyan noinherit"),
+        ]),
+    ).ask()
+
+    if auth_method == "bearer":
+        bearer = questionary.password(
+            "Paste your AWS_BEARER_TOKEN_BEDROCK (will be saved to .env):",
+            style=questionary.Style([
+                ("text", "fg:cyan"),
+                ("highlighted", "noinherit"),
+            ]),
+        ).ask()
+        if not bearer:
+            console.print("[red]Skipped. Bedrock calls will fail until credentials are set.[/red]")
+            return False
+        set_key(env_path, "AWS_BEARER_TOKEN_BEDROCK", bearer)
+        os.environ["AWS_BEARER_TOKEN_BEDROCK"] = bearer
+        console.print(f"[green]Saved AWS_BEARER_TOKEN_BEDROCK to {env_path}[/green]")
+    else:
+        # Access key method
+        if not os.environ.get("AWS_ACCESS_KEY_ID"):
+            console.print("\n[yellow]AWS_ACCESS_KEY_ID is not set in your environment.[/yellow]")
+            key = questionary.password(
+                "Paste your AWS_ACCESS_KEY_ID (will be saved to .env):",
+                style=questionary.Style([
+                    ("text", "fg:cyan"),
+                    ("highlighted", "noinherit"),
+                ]),
+            ).ask()
+            if not key:
+                console.print("[red]Skipped. Bedrock calls will fail until AWS credentials are set.[/red]")
+                return False
+            set_key(env_path, "AWS_ACCESS_KEY_ID", key)
+            os.environ["AWS_ACCESS_KEY_ID"] = key
+            console.print(f"[green]Saved AWS_ACCESS_KEY_ID to {env_path}[/green]")
+
+        if not os.environ.get("AWS_SECRET_ACCESS_KEY"):
+            console.print("\n[yellow]AWS_SECRET_ACCESS_KEY is not set in your environment.[/yellow]")
+            key = questionary.password(
+                "Paste your AWS_SECRET_ACCESS_KEY (will be saved to .env):",
+                style=questionary.Style([
+                    ("text", "fg:cyan"),
+                    ("highlighted", "noinherit"),
+                ]),
+            ).ask()
+            if not key:
+                console.print("[red]Skipped. Bedrock calls will fail until AWS credentials are set.[/red]")
+                return False
+            set_key(env_path, "AWS_SECRET_ACCESS_KEY", key)
+            os.environ["AWS_SECRET_ACCESS_KEY"] = key
+            console.print(f"[green]Saved AWS_SECRET_ACCESS_KEY to {env_path}[/green]")
+
+    # Check AWS_REGION
+    if not os.environ.get("AWS_REGION"):
+        console.print("\n[yellow]AWS_REGION is not set in your environment.[/yellow]")
+        region = questionary.text(
+            "Enter AWS region (e.g., us-east-1, us-west-2) [default: us-east-1]:",
+            default="us-east-1",
+            style=questionary.Style([
+                ("text", "fg:cyan"),
+                ("highlighted", "noinherit"),
+            ]),
+        ).ask()
+        if not region:
+            region = "us-east-1"
+        set_key(env_path, "AWS_REGION", region)
+        os.environ["AWS_REGION"] = region
+        console.print(f"[green]Saved AWS_REGION to {env_path}[/green]")
+
+    console.print("\n[green]✓ All AWS Bedrock credentials are configured[/green]")
+    return True
 
 
 def ask_output_language() -> str:

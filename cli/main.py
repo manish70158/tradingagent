@@ -582,6 +582,14 @@ def get_user_selections():
     # doesn't fail later at the first API call.
     ensure_api_key(selected_llm_provider)
 
+    # For Bedrock, ensure all required AWS credentials are present
+    # (ACCESS_KEY_ID, SECRET_ACCESS_KEY, REGION)
+    if selected_llm_provider == "bedrock":
+        from cli.utils import ensure_bedrock_credentials
+        if not ensure_bedrock_credentials():
+            console.print("\n[red]AWS Bedrock credentials are incomplete. Exiting...[/red]")
+            exit(1)
+
     # Step 7: Thinking agents
     console.print(
         create_question_box(
@@ -621,6 +629,17 @@ def get_user_selections():
             )
         )
         anthropic_effort = ask_anthropic_effort()
+    elif provider_lower == "bedrock":
+        # Bedrock supports Claude models with effort parameter
+        # Only prompt if using Claude models
+        if "claude" in selected_shallow_thinker.lower() or "claude" in selected_deep_thinker.lower():
+            console.print(
+                create_question_box(
+                    "Step 8: Effort Level",
+                    "Configure Claude effort level (for Claude models on Bedrock)"
+                )
+            )
+            anthropic_effort = ask_anthropic_effort()
 
     return {
         "ticker": selected_ticker,

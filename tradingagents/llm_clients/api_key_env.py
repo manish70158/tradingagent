@@ -19,6 +19,7 @@ PROVIDER_API_KEY_ENV: dict[str, Optional[str]] = {
     "anthropic":  "ANTHROPIC_API_KEY",
     "google":     "GOOGLE_API_KEY",
     "azure":      "AZURE_OPENAI_API_KEY",
+    "bedrock":    "AWS_ACCESS_KEY_ID",  # AWS Bedrock uses AWS credentials
     "xai":        "XAI_API_KEY",
     "deepseek":   "DEEPSEEK_API_KEY",
     # Dual-region providers each carry their own account; keys are not
